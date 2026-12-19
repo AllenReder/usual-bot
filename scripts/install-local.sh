@@ -2,7 +2,7 @@
 # Install a committed local snapshot without changing the checkout or TestFlight.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-name="Usual Bot Local"
+name="Usual Bot"
 prefix=dev.usualbot.local.ime
 dest=${USUALBOT_INSTALL_DIR:-"$HOME/Applications"}
 app="$dest/$name.app"
@@ -36,7 +36,9 @@ dest=$(cd "$dest" && pwd -P)
 app="$dest/$name.app"
 previous="$dest/.$name.previous"
 check_idle() {
-    if ps -axo comm= | grep -F -x "$app/Contents/MacOS/UsualBot" >/dev/null; then
+    # A running copy can still have the old path after the app was moved to the Trash.
+    if ps -axo comm= | grep -Fx -e "$app/Contents/MacOS/UsualBot" \
+        -e "$dest/Usual Bot Local.app/Contents/MacOS/UsualBot" >/dev/null; then
         die "Quit $name before installing or rolling back."
     fi
 }
@@ -94,12 +96,16 @@ fi
 verify "$new"
 check_idle
 if [[ -e "$previous" || -L "$previous" ]]; then verify "$previous"; fi
-if [[ -e "$app" || -L "$app" ]]; then
-    verify "$app"
-    mv "$app" "$work/old"
+current="$app"
+if [[ ! -e "$current" && ! -L "$current" ]]; then
+    current="$dest/Usual Bot Local.app"
+fi
+if [[ -e "$current" || -L "$current" ]]; then
+    verify "$current"
+    mv "$current" "$work/old"
 fi
 if ! mv "$new" "$app"; then
-    if [[ -d "$work/old" ]]; then mv "$work/old" "$app"; fi
+    if [[ -d "$work/old" ]]; then mv "$work/old" "$current"; fi
     exit 1
 fi
 if [[ -d "$work/old" ]]; then

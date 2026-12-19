@@ -11,21 +11,34 @@ public struct WaitingOnYou: View {
     let contacts: [Contact]
     let openChat: (Contact.ID) -> Void
 
+    @State private var expanded = false
+    @Zoomed private var listHeight: CGFloat = 156
+
     public var body: some View {
         let rows = Self.rows(model: model, contacts: contacts)
         if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Waiting on you")
-                    .zoomedFont(size: 12.5, weight: .semibold)
-                    .foregroundStyle(Theme.secondaryInk)
-                    .padding(.leading, 6)
-                ForEach(rows) { row in
-                    WaitingRow(row: row, openChat: openChat)
+            DisclosureGroup(isExpanded: $expanded) {
+                ScrollView {
+                    VStack(spacing: 8) {
+                        ForEach(rows) { row in
+                            WaitingRow(row: row, openChat: openChat)
+                        }
+                    }
+                    .padding(.top, 8)
                 }
+                .thinScroller()
+                .frame(maxHeight: listHeight)
+                .fixedSize(horizontal: false, vertical: true)
+            } label: {
+                HStack {
+                    Text("Waiting on you")
+                    Text(rows.count, format: .number)
+                        .foregroundStyle(Theme.needsYouInk)
+                }
+                .zoomedFont(size: 12.5, weight: .semibold)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 14)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 10)
             .overlay(alignment: .top) { Divider() }
         }
     }

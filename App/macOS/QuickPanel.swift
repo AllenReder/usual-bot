@@ -84,9 +84,6 @@
             isOpen = true
             let panel = self.panel ?? makePanel()
             hosting?.rootView = view(shownAt: .now)
-            // The zoom may have changed since the panel was last open.
-            hosting?.view.frame = NSRect(origin: .zero, size: Self.size)
-            panel.setContentSize(Self.size)
             place(panel)
             // The shortcut fires while another app is active: order the panel in regardless,
             // then take the keyboard without activating Usual Bot.
@@ -98,6 +95,8 @@
         func close() {
             isOpen = false
             panel?.orderOut(nil)
+            // Keep the composer and any queued send, but stop rendering history while hidden.
+            hosting?.rootView = view(shownAt: nil)
             model.setPanelOpen(false)
             QuickMessageView.panelClosed()
             // Used from another app, the lock's time away starts again from here.
@@ -129,7 +128,7 @@
             showMainWindow()
         }
 
-        private func view(shownAt: Date) -> QuickMessageView {
+        private func view(shownAt: Date?) -> QuickMessageView {
             QuickMessageView(
                 model: model, shownAt: shownAt, screen: screen, openChat: { [weak self] in self?.openChat($0) },
                 close: { [weak self] in self?.close() },
@@ -147,7 +146,7 @@
             panel.isOpaque = false
             panel.backgroundColor = .clear
             panel.hasShadow = false
-            let hosting = NSHostingController(rootView: view(shownAt: .now))
+            let hosting = NSHostingController(rootView: view(shownAt: nil))
             hosting.sizingOptions = []
             hosting.view.frame = NSRect(origin: .zero, size: Self.size)
             panel.contentViewController = hosting
@@ -193,8 +192,13 @@
                 return
             }
             let area = screen.visibleFrame
-            panel.setFrameTopLeftPoint(
-                NSPoint(x: area.midX - Self.size.width / 2, y: area.maxY - area.height * 0.16))
+            // At high zoom or on a short screen, shrink the history to keep the input on screen.
+            var size = Self.size
+            size.height = min(size.height, area.height - 24)
+            hosting?.view.frame = NSRect(origin: .zero, size: size)
+            panel.setContentSize(size)
+            let top = max(area.maxY - area.height * 0.16, area.minY + size.height + 12)
+            panel.setFrameTopLeftPoint(NSPoint(x: area.midX - size.width / 2, y: top))
         }
     }
 

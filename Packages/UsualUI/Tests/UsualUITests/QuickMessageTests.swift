@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import HermesKit
@@ -34,7 +35,8 @@ struct QuickMessageTests {
         if case .retry = retry?.action {} else { Issue.record("A stopped room reply should offer Try Again") }
         let rows = WaitingOnYou.rows(model: model, contacts: model.sidebarContacts)
         let connect = rows.first { $0.id == "demo-connect" }
-        #expect(connect?.title == "Scribe wants to connect Notion and Google Drive")
+        let apps = ["Notion", "Google Drive"].formatted(.list(type: .and))
+        #expect(connect?.title == "Scribe wants to connect \(apps)")
         if case .open = connect?.action {} else { Issue.record("A connection request should open its chat") }
     }
 

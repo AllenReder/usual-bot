@@ -6,8 +6,10 @@
 
 ### My Mac build
 
-On Apple Silicon with Xcode installed, commit your changes on `local`, quit Usual Bot Local,
-then run `./scripts/install-local.sh`. Open `~/Applications/Usual Bot Local.app` when it finishes.
+On Apple Silicon with Xcode installed, commit your changes on `local`, quit Usual Bot,
+then run `./scripts/install-local.sh`. Open `~/Applications/Usual Bot.app` when it finishes.
+Each install replaces that personal build and keeps one hidden backup for rollback.
+On the first install under the new name, an existing `Usual Bot Local.app` becomes the backup.
 The script builds a clean Release snapshot of HEAD with the DEV icon. It ignores local Xcode
 overrides. Use `./scripts/install-local.sh --status` to verify the installed and previous builds
 and see their commits. Builds predating this script show `unknown`.

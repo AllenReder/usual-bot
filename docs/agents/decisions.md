@@ -861,7 +861,7 @@ read at Hermes `2bd378ed1b`.
 - **A Bot works for as long as anything of its runs, not only a reply.** Its chat counts a goal
   between replies, `/bg` tasks, waiting `/btw` questions, a compress, helpers that outlive their
   turn, and background processes the agent started (a command watching a pull request). A routine
-  counts too, for the Bot it belongs to. The ⌥Space panel still waits only on the reply.
+  counts too, for the Bot it belongs to. The ⌥Space panel keeps showing the selected conversation when work ends.
 - **Processes come from `process.list`,** which Hermes answers for a live session's own. Nothing
   announces a process starting or ending, so the chat reads the list when it attaches, after each
   reply, and every 20 s while one runs. A process ending makes Hermes start a turn, which reads it
@@ -1183,8 +1183,8 @@ read at Hermes `2bd378ed1b`.
 - **An empty chat's things to try are fixed text,** three per role: a welcome from the model would
   spend a call. The role is found by matching the Bot's description to a starter's role, so a Bot
   whose role was edited, or one made elsewhere, gets "Just chat"'s three. Nothing is stored for it.
-  Rooms keep their "Say hello" line: their Bots have different roles. The ⌥Space panel shows only
-  the answer to what you send there, so it has no empty state.
+  Rooms keep their "Say hello" line: their Bots have different roles. The ⌥Space panel opens at
+  the latest message in its own selection and leaves starter suggestions to the main window.
 - **Names follow the desktop's `slugifyProfileName`** (`BotName.slug`), so a Bot made here gets the
   same ID it would there. Validation checks the ID against Hermes's rule, its reserved names and the
   roster.
