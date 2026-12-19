@@ -1277,11 +1277,13 @@ conversation is sent again.
 Press **⌥Space**, or the shortcut you chose in Settings, to open a small panel over whatever
 you’re doing.
 
-- Pick the Bot along the top (Tab moves to the next), type, and press Return to send. The answer
-  shows in the panel. If that chat is still opening, the message waits and sends once it's open;
-  **Cancel** puts it back in the box. Offline, a message to a Bot waits in its chat and sends once
-  Usual Bot reconnects, and the panel says so; a message to a room, or a command, stays in the box
-  and the panel says why.
+- The panel remembers the last Bot or room you picked and opens at the latest message, even after
+  a reply finishes. Scroll up to read earlier messages from the same chat as in the main window.
+  Pick another Bot or room along the top, or press Tab to move to the next one.
+- Type and press Return to send. The answer appears in the panel. If that chat is still opening,
+  the message waits and sends once it's open. **Cancel** puts it back in the box. Offline, a message
+  to a Bot waits in its chat and sends once Usual Bot reconnects. A message to a room, or a command,
+  stays in the box and the panel says why.
 - A long paste goes in as **Pasted text**, as in a chat; ⌘Z right after puts it back in the box.
   When it can't go up as a file (offline, the chat opening, a reply running), it goes as text,
   as other messages do. To a room whose gateway takes no files it stays inline. Other files, scans and voice notes are for
@@ -1306,9 +1308,9 @@ you’re doing.
   room only on a gateway whose rooms take files; otherwise it stays in the box and the panel says
   why. On iPhone, share a screenshot or selected text to Usual Bot from the share sheet instead.
 - If the answer fails, the panel shows the same card as the chat, with its one button.
-- **Waiting on you** lists what every Bot and room is waiting for: approvals, with Allow Once and
-  Don't Allow; room replies that stopped partway, with Try Again; and questions, passwords, sign-ins and
-  apps to connect, with Open.
+- Expand **Waiting on you** below the message box to see requests across chats and rooms. Approvals
+  have Allow Once and Don't Allow. Use Try Again for a room reply that stopped partway, or Open for
+  questions, passwords, sign-ins and apps to connect.
 
 Usual Bot keeps running in the menu bar after you close its window. Quick Message stays available
 there even if you disable its shortcut. Quit the app from the menu bar item.

@@ -18,7 +18,7 @@ extension QuickMessageView {
         let (quoted, pictures) = ScreenContext.message(text, clips: screen?.clips ?? [])
         var message = quoted
         guard canSubmit, !message.isEmpty || !pictures.isEmpty || !pastes.isEmpty,
-            let contact = sent.flatMap({ sent in contacts.first { $0.id == sent.contactID } }) ?? recipient
+            let contact = recipient
         else { return }
         problem = nil
         if model.room(for: contact) == nil { model.openThread(for: contact) }
@@ -28,6 +28,7 @@ extension QuickMessageView {
         // Pictures and long pastes go up as files. A chat still opening (the first message after
         // launch) has them wait with the message; otherwise they go now or not at all.
         guard pictures.isEmpty, pastes.isEmpty || inlined else {
+            recipientID = contact.id
             let files = pictures + pastes
             if case .opening = readiness(of: contact) {
                 queued = Queued(contactID: contact.id, text: message, files: files)
@@ -57,8 +58,7 @@ extension QuickMessageView {
     /// The panel's recipient: a room on a gateway older than Hermes 0.22.7 takes no files, so a
     /// long paste to it stays in the box, as in the main window.
     var takesPastes: Bool {
-        let contact = sent.flatMap { sent in contacts.first { $0.id == sent.contactID } } ?? recipient
-        return contact.flatMap(model.room(for:))?.takesFiles ?? true
+        recipient.flatMap(model.room(for:))?.takesFiles ?? true
     }
 
     /// Whether long pastes can go up as files now: the chat is open and connected, and takes them.
@@ -69,12 +69,9 @@ extension QuickMessageView {
 
     func send(_ message: String, to contact: Contact) {
         if let room = model.room(for: contact) {
-            if sent == nil { sent = Sent(contactID: contact.id, start: room.state.items.count) }
             room.send(message)
         } else {
-            let thread = model.thread(for: contact)
-            if sent == nil { sent = Sent(contactID: contact.id, start: thread.state.items.count) }
-            thread.send(message)
+            model.thread(for: contact).send(message)
         }
     }
 
@@ -96,7 +93,6 @@ extension QuickMessageView {
             return
         }
         let thread = room == nil ? model.thread(for: contact) : nil
-        let start = room?.state.items.count ?? thread?.state.items.count ?? 0
         let typed = text
         let clipIDs = screen?.clips.map(\.id) ?? []
         let pasteIDs = pastes.map(\.id)
@@ -115,8 +111,6 @@ extension QuickMessageView {
                 report(String(localized: "Not sent. Try again."))
                 return
             }
-            if sent == nil { sent = Sent(contactID: contact.id, start: start) }
-            recipientID = contact.id
             // What you typed while it went up stays.
             if text == typed { text = "" }
             for id in clipIDs { screen?.remove(id) }

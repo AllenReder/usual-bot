@@ -5,8 +5,8 @@ import SwiftUI
 /// you're doing. Below the message box, anything waiting on your decision.
 public struct QuickMessageView: View {
     let model: AppModel
-    /// Changes each time the panel is shown: it starts a new message unless an answer is coming.
-    let shownAt: Date
+    /// A new opening starts at the latest message. Nil while the panel is hidden.
+    let shownAt: Date?
     /// What you've added from the screen (Mac); `nil` where the panel can't take from it.
     let screen: ScreenContext?
     let openChat: (Contact.ID) -> Void
@@ -15,7 +15,7 @@ public struct QuickMessageView: View {
     let reportProblem: (@MainActor (ErrorCode?) -> Void)?
 
     public init(
-        model: AppModel, shownAt: Date, screen: ScreenContext? = nil, openChat: @escaping (Contact.ID) -> Void,
+        model: AppModel, shownAt: Date?, screen: ScreenContext? = nil, openChat: @escaping (Contact.ID) -> Void,
         close: @escaping () -> Void, reportProblem: (@MainActor (ErrorCode?) -> Void)? = nil
     ) {
         self.model = model
@@ -26,10 +26,8 @@ public struct QuickMessageView: View {
         self.reportProblem = reportProblem
     }
 
-    /// Who the last quick message went to; the panel starts there.
+    /// The panel remembers the last selection independently of the main window.
     @AppStorage(AppModel.quickRecipientKey) var recipientID: Contact.ID?
-    /// The conversation you started from the panel; `nil` while writing a new message.
-    @State var sent: Sent?
     @State var text = ""
     /// A message held until its chat opens.
     @State var queued: Queued?
@@ -42,12 +40,6 @@ public struct QuickMessageView: View {
     @State var longPaste = LongPaste()
     @FocusState private var fieldFocused: Bool
 
-    /// Where a conversation stood when you sent into it: the answer shows what came after.
-    struct Sent: Equatable {
-        let contactID: Contact.ID
-        let start: Int
-    }
-
     struct Queued: Equatable {
         let contactID: Contact.ID
         let text: String
@@ -56,35 +48,44 @@ public struct QuickMessageView: View {
     }
 
     public var body: some View {
+        let contact = recipient
+        let thread = shownAt == nil ? nil : contact.flatMap(model.threadForHistory(of:))
+        let room = contact.flatMap(model.room(for:))
+        let waiting = !(thread?.approvals.isEmpty ?? true) || !(room?.approvals.isEmpty ?? true)
         VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                if let sent, let contact = contacts.first(where: { $0.id == sent.contactID }) {
-                    answerHeader(contact)
-                    QuickAnswer(model: model, contact: contact, start: sent.start, agents: agentsByProfile)
-                        .environment(\.chatContact, contact.kind == .agent ? contact : nil)
-                        .environment(\.mediaProfile, contact.details?.profile ?? contact.id)
-                        // Too small for a file: it opens beside the chat in the main window.
-                        .environment(
-                            \.openFile,
-                            FileOpener(place: "main window, \(contact.id)") { file in
-                                model.requestedFile = FileRequest(
-                                    contactID: contact.id, source: file.source, name: file.name, profile: file.profile)
-                                openChat(contact.id)
-                            })
-                    messageField(placeholder: answerPlaceholder(contact))
-                } else {
-                    recipientRow
-                    messageField(placeholder: String(localized: "Message \(recipient?.name ?? "")"))
-                    WaitingOnYou(model: model, contacts: contacts, openChat: openChat)
-                    keyHints
-                }
+            recipientRow
+            Divider()
+            if let contact, let shownAt {
+                QuickHistory(model: model, contact: contact, thread: thread, room: room, agents: agentsByProfile)
+                    .id(contact.id)
+                    .id(shownAt)
+                    .environment(\.chatContact, contact.kind == .agent ? contact : nil)
+                    .environment(\.mediaProfile, contact.details?.profile ?? contact.id)
+                    // Too small for a file: it opens beside the chat in the main window.
+                    .environment(
+                        \.openFile,
+                        FileOpener(place: "main window, \(contact.id)") { file in
+                            model.requestedFile = FileRequest(
+                                contactID: contact.id, source: file.source, name: file.name, profile: file.profile)
+                            openChat(contact.id)
+                        })
             }
-            .zoomedFrame(width: 640)
-            .environment(\.bubblesOnGlass, true)
-            // Liquid Glass over whatever's behind the panel, as Spotlight floats.
-            .glassBehind(in: RoundedRectangle(cornerRadius: 24))
-            Spacer(minLength: 0)
+            if contact?.pausedSince != nil {
+                Text("Paused. Messages still reach it.")
+                    .scaledFont(size: 12.5)
+                    .foregroundStyle(Theme.secondaryInk)
+            }
+            messageField(
+                placeholder: waiting
+                    ? String(localized: "Answer the card above")
+                    : String(localized: "Message \(contact?.name ?? "")"))
+            WaitingOnYou(model: model, contacts: contacts, openChat: openChat)
+            keyHints
         }
+        .zoomedFrame(width: 640)
+        .environment(\.bubblesOnGlass, true)
+        // Liquid Glass over whatever's behind the panel, as Spotlight floats.
+        .glassBehind(in: RoundedRectangle(cornerRadius: 24))
         .tint(Theme.ink)
         .padding(.horizontal, 40)
         .padding(.top, 20)
@@ -148,17 +149,22 @@ public struct QuickMessageView: View {
     }
 
     private var recipientRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
-                ForEach(contacts) { contact in
-                    RecipientButton(
-                        contact: contact, members: members(of: contact), isSelected: contact.id == recipient?.id
-                    ) { recipientID = contact.id }
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(contacts) { contact in
+                        RecipientButton(
+                            contact: contact, members: members(of: contact), isSelected: contact.id == recipient?.id
+                        ) { recipientID = contact.id }
+                    }
                 }
+                .padding(.horizontal, 22)
+                .padding(.top, 20)
+                .padding(.bottom, 12)
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 20)
-            .padding(.bottom, 6)
+            .onChange(of: recipient?.id, initial: true) { _, id in
+                if let id { proxy.scrollTo(id) }
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Send to"))
@@ -167,14 +173,6 @@ public struct QuickMessageView: View {
     private func members(of contact: Contact) -> [Contact] {
         guard case .room(let ids) = contact.kind else { return [] }
         return ids.compactMap { agentsByProfile[$0] }
-    }
-
-    /// While a card waits in the answer, the box says to answer it. The panel's Return sends,
-    /// so it doesn't offer Return for Allow once.
-    private func answerPlaceholder(_ contact: Contact) -> String {
-        let waiting =
-            model.room(for: contact).map { !$0.approvals.isEmpty } ?? !model.thread(for: contact).approvals.isEmpty
-        return waiting ? String(localized: "Answer the card above") : String(localized: "Reply to \(contact.name)")
     }
 
     private func messageField(placeholder: String) -> some View {
@@ -231,13 +229,12 @@ public struct QuickMessageView: View {
                 }
                 #if os(macOS)
                     .onKeyPress(.tab, phases: .down) { press in
-                        guard sent == nil else { return .ignored }
                         recipientID = Self.cycle(
                             contacts.map(\.id), from: recipient?.id, by: press.modifiers.contains(.shift) ? -1 : 1)
                         return .handled
                     }
                     .onKeyPress(.return, phases: .down) { press in
-                        guard press.modifiers.contains(.command), let id = sent?.contactID ?? recipient?.id else {
+                        guard press.modifiers.contains(.command), let id = recipient?.id else {
                             return .ignored
                         }
                         openChat(id)
@@ -283,7 +280,13 @@ public struct QuickMessageView: View {
             HStack(spacing: 18) {
                 KeyHint(key: "⇥", label: String(localized: "Next chat"))
                 KeyHint(key: "↵", label: String(localized: "Send"))
-                KeyHint(key: "⌘↵", label: String(localized: "Open chat"))
+                Button {
+                    if let id = recipient?.id { openChat(id) }
+                } label: {
+                    KeyHint(key: "⌘↵", label: String(localized: "Open chat"))
+                }
+                .buttonStyle(.clickable)
+                .disabled(recipient == nil)
                 Spacer()
                 KeyHint(key: "esc", label: String(localized: "Close"))
             }
@@ -292,67 +295,15 @@ public struct QuickMessageView: View {
         }
     }
 
-    // MARK: - Answering
-
-    private func answerHeader(_ contact: Contact) -> some View {
-        HStack(spacing: 12) {
-            switch contact.kind {
-            case .agent: AgentAvatar(contact: contact, size: 32)
-            case .room: RoomAvatar(members: members(of: contact), size: 32, activity: contact.activity)
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(contact.name)
-                    .scaledFont(size: 15, weight: .semibold)
-                    .foregroundStyle(Theme.ink)
-                if contact.pausedSince != nil {
-                    Text("Paused. Messages still reach it.")
-                        .scaledFont(size: 12.5)
-                        .foregroundStyle(Theme.secondaryInk)
-                        .lineLimit(1)
-                } else if let about = contact.details?.description?.nonEmpty {
-                    Text(about)
-                        .scaledFont(size: 12.5)
-                        .foregroundStyle(Theme.secondaryInk)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 8)
-            Button {
-                openChat(contact.id)
-            } label: {
-                HStack(spacing: 8) {
-                    Text("Open Chat")
-                    KeyCap(key: "⌘↵")
-                }
-            }
-            .buttonStyle(.clickable(.bordered))
-            .buttonBorderShape(.capsule)
-        }
-        .padding(.leading, 20)
-        .padding(.trailing, 14)
-        .padding(.vertical, 14)
-        .overlay(alignment: .bottom) { Divider() }
-    }
-
-    /// The panel closed: what played in it stops. (It's hidden, not removed, so its views don't
-    /// disappear.)
+    /// The panel stays alive while hidden. Stop anything playing in it.
     public static func panelClosed() {
         MediaPlayback.shared.stop(in: "panel")
     }
 
-    /// Each time the panel opens: a new message, unless the last answer is still coming.
     private func appeared() {
+        guard shownAt != nil else { return }
         longPaste.begin("panel")
-        if let sent, !isAnswering(sent) { self.sent = nil }
         fieldFocused = true
-    }
-
-    private func isAnswering(_ sent: Sent) -> Bool {
-        guard let contact = contacts.first(where: { $0.id == sent.contactID }) else { return false }
-        if let room = model.room(for: contact) { return room.activity != .idle }
-        // Its reply, not the Bot's background work, which can go on long after.
-        let thread = model.thread(for: contact)
-        return thread.activity == .needsYou || thread.state.isRunning || thread.goalPhase == .working
     }
 
     /// The next recipient for ⇥ (or the previous for ⇧⇥), wrapping around.
@@ -360,127 +311,6 @@ public struct QuickMessageView: View {
         guard !ids.isEmpty else { return nil }
         let index = current.flatMap { ids.firstIndex(of: $0) } ?? 0
         return ids[(index + step + ids.count) % ids.count]
-    }
-}
-
-/// What came back since you sent from the panel: replies, the agent at work, and approvals.
-private struct QuickAnswer: View {
-    let model: AppModel
-    let contact: Contact
-    let start: Int
-    let agents: [Contact.ID: Contact]
-    @AppStorage(AppPreferences.advancedViewKey) private var showsTools = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if let room = model.room(for: contact) {
-                    roomAnswer(room)
-                } else {
-                    chatAnswer(model.thread(for: contact))
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
-        }
-        .thinScroller()
-        .frame(maxHeight: 380)
-        .fixedSize(horizontal: false, vertical: true)
-        .defaultScrollAnchor(.bottom, for: .sizeChanges)
-    }
-
-    @ViewBuilder private func chatAnswer(_ thread: ChatThread) -> some View {
-        let items = thread.state.items
-        // Another Bot's exchange folds here as in the chat, what it does inside it.
-        let forABot = thread.state.isRunning && thread.turnIsForABot
-        let rows = TranscriptView.rows(
-            of: items, cardsAt: items.count, from: min(start, items.count), folding: BotExchange.all(in: items),
-            showingTools: showsTools,
-            keeping: showsTools ? [] : items.unansweredFailures(running: thread.state.isRunning))
-        ForEach(rows.filter { $0.items != nil }, id: \.id) { row in
-            switch row {
-            case .item(let index, _):
-                if let failure = thread.state.failure, failure.noticeID == items[index].id {
-                    TurnFailureCard(thread: thread, failure: failure, agentName: contact.name)
-                } else {
-                    ItemView(
-                        item: TranscriptView.shown(items, at: index), agentName: contact.name,
-                        spokenTexts: TranscriptView.spokenTexts(in: items, at: index),
-                        sources: ThreadState.sources(in: items, replyAt: index),
-                        isWriting: thread.state.isRunning && index == items.count - 1)
-                }
-            case .exchange(let exchange, _):
-                let running = forABot && exchange.items.upperBound == items.count
-                BotExchangeLine(
-                    exchange: exchange, items: items, agentName: contact.name, running: running)
-            case .live, .cards:
-                EmptyView()
-            }
-        }
-        .environment(\.waitingAsks, thread.waitingAsks)
-        if forABot {
-            // Shown in the exchange's line.
-        } else if thread.state.isRunning, thread.approvals.isEmpty, thread.questions.isEmpty, thread.secrets.isEmpty,
-            thread.vaultPrompts.isEmpty, thread.connection == nil
-        {
-            WorkingRow(WorkingRow.words(for: thread.state))
-        }
-        ForEach(thread.lostTurns) { turn in
-            LostTurnCard(turn: turn) { Task { await thread.discard(turn) } }
-        }
-        VaultCards(thread: thread, agentName: contact.name)
-        if let card = thread.connection { ConnectCard(thread: thread, card: card, agentName: contact.name) }
-        ForEach(thread.approvals) { approval in
-            ApprovalCard(approval: approval, agentName: contact.name) { thread.answer(approval, with: $0) }
-        }
-        ForEach(thread.questions) { prompt in
-            QuestionCard(
-                prompt: prompt, agentName: contact.name, answer: { thread.answer(prompt, with: $0) },
-                skip: { thread.skip(prompt) },
-                answersFromBox: thread.questionTheBoxAnswers?.id == prompt.id)
-        }
-        ForEach(thread.secrets) { prompt in
-            SecretCard(
-                prompt: prompt, agentName: contact.name, isUnencrypted: thread.isLinkUnencrypted,
-                answer: { thread.answer(prompt, with: $0) }, skip: { thread.skip(prompt) })
-        }
-    }
-
-    @ViewBuilder private func roomAnswer(_ room: RoomThread) -> some View {
-        ForEach(
-            room.state.items.dropFirst(min(start, room.state.items.count)).filter { showsTools || !$0.isToolActivity }
-        ) { item in
-            ItemView(
-                item: item, agentName: contact.name, author: item.memberID.flatMap { author(in: room, $0) },
-                isWriting: room.isBusy && item.id == room.state.items.last?.id)
-        }
-        ForEach(room.pending) { message in
-            UserBubble(text: message.text).opacity(0.6)
-        }
-        if room.isBusy {
-            WorkingWords(text: replyingLine(room))
-        }
-        ForEach(room.approvals) { approval in
-            ApprovalCard(approval: approval.prompt, agentName: room.state.name(approval.memberID)) {
-                room.answer(approval, with: $0)
-            }
-        }
-    }
-
-    private func replyingLine(_ room: RoomThread) -> String {
-        let names = room.working.sorted().map { author(in: room, $0)?.name ?? room.state.name($0) }
-        if names.isEmpty { return String(localized: "Bots are replying…") }
-        return String(localized: "\(ListFormatter.localizedString(byJoining: names)) replying…")
-    }
-
-    private func author(in room: RoomThread, _ memberID: String) -> MemberAuthor? {
-        guard let member = room.state.anyMember(memberID) else { return nil }
-        if let profile = member.profile, var agent = agents[profile] {
-            agent.activity = .idle
-            return MemberAuthor(name: agent.name, contact: agent)
-        }
-        return MemberAuthor(
-            name: room.state.name(memberID), contact: Contact(id: member.profile ?? member.id, name: member.handle))
     }
 }
 
@@ -543,8 +373,4 @@ struct KeyCap: View {
             .padding(.vertical, 1)
             .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 5))
     }
-}
-
-extension String {
-    fileprivate var nonEmpty: String? { isEmpty ? nil : self }
 }

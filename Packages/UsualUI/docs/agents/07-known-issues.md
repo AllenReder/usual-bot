@@ -600,8 +600,9 @@ Record a new issue as symptom → root cause → verified fix or workaround → 
   with AX queries, not VoiceOver itself), so on the Mac the playing video is one element with
   Play, Pause and Play from the start. Its full-screen button shows on hover only; unverified with
   VoiceOver.
-- **The panel is hidden, not removed,** so its views never disappear: `QuickPanel.close()` stops
-  what played there through `QuickMessageView.panelClosed()`.
+- **The panel is hidden, not removed.** On close, pass `nil` for `shownAt` to release the transcript
+  and stop playback through `QuickMessageView.panelClosed()`. Keep the composer mounted so a queued
+  message still sends when its chat opens.
 - **Unverified:** Ogg/Opus and WebM in AVFoundation (they show "can't play" and Share if not), iPhone
   inline playback and full screen, and the silent switch with the `.playback` session.
 

@@ -793,6 +793,13 @@ public final class AppModel {
         rooms[contact.id]
     }
 
+    /// Browsing recipients mustn't create a new Bot Chat. Even a local thread would make
+    /// `attachChats` open one on the gateway at the next roster refresh.
+    public func threadForHistory(of contact: Contact) -> ChatThread? {
+        guard contact.kind == .agent else { return nil }
+        return contact.chatID == nil ? threads[contact.id] : thread(for: contact)
+    }
+
     /// The chat with `contact`. Call `openThread(for:)` to load it.
     public func thread(for contact: Contact) -> ChatThread {
         if let thread = threads[contact.id] { return thread }
