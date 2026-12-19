@@ -1,3 +1,26 @@
+> **Personal fork · `local` is my daily-use branch (个人自用分支).**
+> It combines my own changes with patches that may still be under review upstream.
+> Keep `main` in sync with [upstream](https://github.com/usual-labs/usual-bot).
+> Start upstream fixes and features from `main`, merge them into `local` for daily use,
+> and branch personal changes from `local`. Merge updated `main` into `local` to catch up.
+
+### My Mac build
+
+On Apple Silicon with Xcode installed, commit your changes on `local`, quit Usual Bot Local,
+then run `./scripts/install-local.sh`. Open `~/Applications/Usual Bot Local.app` when it finishes.
+The script builds a clean Release snapshot of HEAD with the DEV icon. It ignores local Xcode
+overrides. Use `./scripts/install-local.sh --status` to verify the installed and previous builds
+and see their commits. Builds predating this script show `unknown`.
+
+Run `./scripts/install-local.sh --rollback` with the app closed to swap the last two builds.
+This rolls back only the app. Settings, chats and sign-in stay in place. The local bundle ID
+and keychain service names match the original Local build and are separate from TestFlight.
+macOS may ask again for keychain access after ad-hoc signing. Push, app extensions and
+TestFlight update checks are disabled. Set `USUALBOT_INSTALL_DIR` to an absolute directory
+to test installation elsewhere.
+
+---
+
 <p align="center">
   <img src="App/Assets.xcassets/AppIcon.appiconset/icon-256.png" width="128" height="128" alt="The Usual Bot icon: the Hermes doodle with headphones">
 </p>
